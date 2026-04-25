@@ -1,0 +1,55 @@
+import streamlit as st
+import requests
+import pandas as pd
+from datetime import datetime
+
+st.set_page_config(page_title="BTC 5 Dakika Tahmin", layout="centered")
+st.title("🚀 BTC 5 Dakika Polymarket Tahmin Botu")
+st.write("Her yenilemede yeni analiz + tahmin")
+
+if st.button("🔄 YENİ TAHMİN AL (Enter yerine bunu kullan)"):
+    with st.spinner("Binance ve analiz yapılıyor..."):
+        # Veri çek
+        url = "https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=100"
+        data = requests.get(url).json()
+        df = pd.DataFrame(data, columns=['time','open','high','low','close','volume','ct','qav','trades','tb','tq','ignore'])
+        df['close'] = df['close'].astype(float)
+        close = df['close']
+        
+        # RSI ve EMA
+        delta = close.diff()
+        gain = delta.where(delta > 0, 0).rolling(14).mean()
+        loss = -delta.where(delta < 0, 0).rolling(14).mean()
+        rsi = 100 - (100 / (1 + gain/loss))
+        
+        ema9 = close.ewm(span=9).mean()
+        ema21 = close.ewm(span=21).mean()
+        
+        price = close.iloc[-1]
+        rsi_now = rsi.iloc[-1]
+        trend = "YUKARI" if ema9.iloc[-1] > ema21.iloc[-1] else "AŞAĞI"
+        
+        # Tahmin skoru
+        score = 0
+        if rsi_now < 45: score += 1
+        elif rsi_now > 55: score -= 1
+        if trend == "YUKARI": score += 1
+        else: score -= 1
+        
+        if score > 0:
+            tahmin = "🔼 UP (Yukarı)"
+            prob = 52 + score * 4
+        elif score < 0:
+            tahmin = "🔽 DOWN (Aşağı)"
+            prob = 52 + abs(score) * 4
+        else:
+            tahmin = "➡️ NEUTRAL"
+            prob = 50
+        
+        # Sonuç göster
+        st.success(f"**{tahmin}** → **%{prob:.1f}** olasılık")
+        st.metric("BTC Fiyat", f"${price:,.2f}")
+        st.write(f"RSI: **{rsi_now:.1f}** | Trend: **{trend}**")
+        st.caption(f"⏰ {datetime.now().strftime('%H:%M:%S')}")
+
+st.info("Her 5 dakikada bir 'YENİ TAHMİN AL' butonuna bas. 5 dakikalık tahminlerde başarı oranı %53-56 civarı iyidir.")
